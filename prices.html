@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b0907">
+<title>Jim膜｜境 方案價格</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:#0b0907;color:#eadfd3;font-family:-apple-system,BlinkMacSystemFont,"Noto Sans TC","PingFang TC",sans-serif;overflow:hidden;overscroll-behavior:none}
+.track{position:fixed;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.track::-webkit-scrollbar{display:none}
+.track.lock{overflow:hidden}
+.slide{flex:0 0 100%;height:100%;scroll-snap-align:center;scroll-snap-stop:always;position:relative;overflow:hidden;touch-action:pan-x}
+.slide.zoomed{touch-action:none}
+.slide img{position:absolute;left:50%;top:50%;max-width:100%;max-height:100%;transform-origin:0 0;user-select:none;-webkit-user-drag:none;will-change:transform}
+.top{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 14px 12px;background:linear-gradient(rgba(11,9,7,.85),rgba(11,9,7,0));pointer-events:none;z-index:2}
+.top .t{font-size:14px;letter-spacing:.12em;color:#d7b07a}
+.top .n{font-size:13px;color:#b9a891;letter-spacing:.1em;margin-left:8px}
+.x{pointer-events:auto;width:38px;height:38px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#f3e9dc;font-size:22px;line-height:1;display:grid;place-items:center;cursor:pointer}
+.bottom{position:fixed;left:0;right:0;bottom:0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;background:linear-gradient(rgba(11,9,7,0),rgba(11,9,7,.85));pointer-events:none;z-index:2;transition:opacity .2s}
+.dots{display:flex;gap:8px}
+.dots i{width:7px;height:7px;border-radius:50%;background:rgba(215,169,99,.35);transition:.2s}
+.dots i.on{width:20px;border-radius:4px;background:#d7a963}
+.hint{font-size:12px;letter-spacing:.1em;color:#9e8f80}
+.zooming .bottom{opacity:0}
+.arrow{position:fixed;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;border-radius:50%;background:rgba(255,255,255,.08);color:#d7b07a;font-size:22px;display:grid;place-items:center;cursor:pointer;z-index:2}
+.arrow.l{left:10px}.arrow.r{right:10px}
+.arrow[hidden]{display:none}
+@media (hover:none){.arrow{display:none}}
+</style>
+</head>
+<body>
+<div class="track" id="track">
+  <div class="slide"><img src="price.jpg" alt="方案價格" data-t="方案價格"></div>
+  <div class="slide"><img src="runner.jpg" alt="運動賽事／跑班優惠" data-t="運動賽事／跑班優惠"></div>
+</div>
+<div class="top"><div><span class="t" id="title">方案價格</span><span class="n" id="num">1 / 2</span></div><button class="x" id="close" type="button" aria-label="關閉">×</button></div>
+<button class="arrow l" id="prev" type="button" aria-label="上一張">‹</button>
+<button class="arrow r" id="next" type="button" aria-label="下一張">›</button>
+<div class="bottom"><div class="dots" id="dots"></div><div class="hint">左右滑動切換・兩指或點兩下放大</div></div>
+<script>
+const track=document.getElementById('track');
+const slides=[...track.querySelectorAll('.slide')];
+const dots=document.getElementById('dots');
+slides.forEach(()=>dots.appendChild(document.createElement('i')));
+let cur=0;
+
+/* ---- 每張圖的縮放狀態 ---- */
+const st=slides.map(()=>({s:1,x:0,y:0}));
+function base(i){ // 圖片在 scale=1 時的大小與位置（置中、完整顯示）
+  const img=slides[i].querySelector('img'), W=innerWidth, H=innerHeight;
+  const r=Math.min(W/img.naturalWidth||1, H/img.naturalHeight||1);
+  const w=img.naturalWidth*r, h=img.naturalHeight*r;
+  return {w,h,ox:(W-w)/2,oy:(H-h)/2,W,H};
+}
+function clamp(i){
+  const b=base(i), z=st[i];
+  const w=b.w*z.s, h=b.h*z.s;
+  z.x = w<=b.W ? (b.W-w)/2 : Math.min(0,Math.max(b.W-w,z.x));
+  z.y = h<=b.H ? (b.H-h)/2 : Math.min(0,Math.max(b.H-h,z.y));
+}
+function apply(i,anim){
+  const img=slides[i].querySelector('img'), b=base(i), z=st[i];
+  if(z.s===1){z.x=b.ox;z.y=b.oy}
+  img.style.transition=anim?'transform .22s ease':'none';
+  img.style.width=b.w+'px'; img.style.height=b.h+'px'; img.style.maxWidth='none'; img.style.maxHeight='none';
+  img.style.left='0'; img.style.top='0';
+  img.style.transform=`translate(${z.x}px,${z.y}px) scale(${z.s})`;
+  const zoomed=z.s>1.01;
+  slides[i].classList.toggle('zoomed',zoomed);
+  track.classList.toggle('lock',zoomed);
+  document.body.classList.toggle('zooming',zoomed);
+}
+function zoomAt(i,ns,cx,cy,anim){
+  const z=st[i]; ns=Math.min(4,Math.max(1,ns));
+  // 讓 (cx,cy) 這個點在縮放前後保持在同一個位置
+  z.x=cx-(cx-z.x)*(ns/z.s); z.y=cy-(cy-z.y)*(ns/z.s); z.s=ns;
+  if(ns===1){const b=base(i);z.x=b.ox;z.y=b.oy}else clamp(i);
+  apply(i,anim);
+}
+function resetAll(){st.forEach((z,i)=>{z.s=1;apply(i,false)})}
+
+/* ---- 觸控：兩指縮放、拖曳、點兩下 ---- */
+let pinch=null, pan=null, lastTap=0;
+slides.forEach((sl,i)=>{
+  sl.addEventListener('touchstart',e=>{
+    if(e.touches.length===2){
+      const [a,b]=e.touches;
+      pinch={d:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY),s:st[i].s,
+             cx:(a.clientX+b.clientX)/2,cy:(a.clientY+b.clientY)/2,x:st[i].x,y:st[i].y};
+      pan=null; e.preventDefault();
+    }else if(e.touches.length===1){
+      const t=e.touches[0], now=Date.now();
+      if(now-lastTap<300){ // 點兩下
+        e.preventDefault();
+        if(st[i].s>1.01) zoomAt(i,1,t.clientX,t.clientY,true);
+        else zoomAt(i,2.5,t.clientX,t.clientY,true);
+        lastTap=0; return;
+      }
+      lastTap=now;
+      if(st[i].s>1.01){pan={x:t.clientX,y:t.clientY,ox:st[i].x,oy:st[i].y}}
+    }
+  },{passive:false});
+  sl.addEventListener('touchmove',e=>{
+    if(pinch&&e.touches.length===2){
+      e.preventDefault();
+      const [a,b]=e.touches;
+      const d=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+      const ns=Math.min(4,Math.max(1,pinch.s*d/pinch.d));
+      const cx=(a.clientX+b.clientX)/2, cy=(a.clientY+b.clientY)/2;
+      const z=st[i];
+      z.x=cx-(pinch.cx-pinch.x)*(ns/pinch.s); z.y=cy-(pinch.cy-pinch.y)*(ns/pinch.s); z.s=ns;
+      clamp(i); apply(i,false);
+    }else if(pan&&e.touches.length===1){
+      e.preventDefault();
+      const t=e.touches[0], z=st[i];
+      z.x=pan.ox+(t.clientX-pan.x); z.y=pan.oy+(t.clientY-pan.y);
+      clamp(i); apply(i,false);
+    }
+  },{passive:false});
+  sl.addEventListener('touchend',e=>{
+    if(e.touches.length<2) pinch=null;
+    if(e.touches.length===0) pan=null;
+    if(st[i].s<1.05&&st[i].s!==1) zoomAt(i,1,innerWidth/2,innerHeight/2,true);
+  });
+  // 電腦：滾輪縮放、雙擊
+  sl.addEventListener('wheel',e=>{if(e.ctrlKey||e.metaKey){e.preventDefault();zoomAt(i,st[i].s*(e.deltaY<0?1.15:1/1.15),e.clientX,e.clientY,false)}},{passive:false});
+  sl.addEventListener('dblclick',e=>{zoomAt(i,st[i].s>1.01?1:2.5,e.clientX,e.clientY,true)});
+  sl.querySelector('img').addEventListener('load',()=>apply(i,false));
+});
+
+/* ---- 換頁 ---- */
+function update(){
+  cur=Math.round(track.scrollLeft/innerWidth);
+  cur=Math.max(0,Math.min(slides.length-1,cur));
+  dots.querySelectorAll('i').forEach((d,k)=>d.classList.toggle('on',k===cur));
+  document.getElementById('num').textContent=`${cur+1} / ${slides.length}`;
+  document.getElementById('title').textContent=slides[cur].querySelector('img').dataset.t;
+  document.getElementById('prev').hidden=cur===0;
+  document.getElementById('next').hidden=cur===slides.length-1;
+}
+let raf; track.addEventListener('scroll',()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{
+  const before=cur; update(); if(cur!==before) st.forEach((z,k)=>{if(k!==cur&&z.s!==1){z.s=1;apply(k,false)}});
+})},{passive:true});
+function go(i){track.scrollTo({left:i*innerWidth,behavior:'smooth'})}
+document.getElementById('prev').onclick=()=>go(cur-1);
+document.getElementById('next').onclick=()=>go(cur+1);
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')go(cur-1);if(e.key==='ArrowRight')go(cur+1)});
+addEventListener('resize',()=>{resetAll();track.scrollLeft=cur*innerWidth;update()});
+
+/* ---- 關閉：LINE 內建瀏覽器會關掉視窗；無法關閉時回上一頁 ---- */
+document.getElementById('close').onclick=()=>{
+  window.close();
+  setTimeout(()=>{ if(history.length>1) history.back(); },250);
+};
+
+/* ---- 網址 ?i=1 可以直接打開第 2 張 ---- */
+const start=Math.max(0,Math.min(slides.length-1,parseInt(new URLSearchParams(location.search).get('i')||'0',10)||0));
+requestAnimationFrame(()=>{track.scrollLeft=start*innerWidth;update();resetAll()});
+</script>
+</body>
+</html>
