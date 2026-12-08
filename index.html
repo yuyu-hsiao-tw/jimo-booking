@@ -431,7 +431,9 @@ $("week").innerHTML=WD.map(x=>`<div>${x}</div>`).join("");
 
 const pad=n=>String(n).padStart(2,"0");
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-const midnight=()=>{const d=new Date();d.setHours(0,0,0,0);return d};
+/* 「今天」一律用台灣日期，不看手機所在地的時區 */
+const twToday=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+const midnight=()=>parseDate(twToday());
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const parseDate=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d)};
 const at=(key,hm)=>new Date(`${key}T${hm}:00+08:00`); // 一律用台灣時間，避免在國外看時段跑掉
